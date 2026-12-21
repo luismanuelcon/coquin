@@ -24,7 +24,7 @@ import { getColombiaTodayIso } from "@/lib/date";
 import { getHomeAttentionSummary } from "@/lib/modules/home";
 import { calculateMarketBudgetSummary } from "@/lib/modules/market";
 import { calculateTaskProgress } from "@/lib/modules/tasks";
-import { calculateFinancePeriodSummary, summarizeFinanceIncomes } from "@/lib/modules/finances";
+import { assignedMarketExpense, calculateFinancePeriodSummary, summarizeFinanceIncomes } from "@/lib/modules/finances";
 
 const money = (value: number) =>
   new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 }).format(value);
@@ -127,7 +127,7 @@ function FinanceBars({ bars }: { bars: Bar[] }) {
 }
 
 export default function HomePage() {
-  const { data, householdName } = useAppData();
+  const { data, householdName, userId } = useAppData();
   const todayEvents = data.calendar;
   const projectTasks = data.tasks;
   const marketPurchases = data.market.purchases;
@@ -139,8 +139,9 @@ export default function HomePage() {
   const finance = useMemo(() => {
     const state = data.finances;
     const period = state.periods.find((item) => item.id === state.activePeriodId) ?? state.periods[0];
-    return { summary: calculateFinancePeriodSummary(period), period };
-  }, [data.finances]);
+    const expense = assignedMarketExpense(data.market, userId, period);
+    return { summary: calculateFinancePeriodSummary(expense ? { ...period, items: [expense, ...period.items] } : period), period };
+  }, [data.finances, data.market, userId]);
   const summary = finance.summary;
   const expectedIncome = summarizeFinanceIncomes(finance.period.incomes).pending;
 

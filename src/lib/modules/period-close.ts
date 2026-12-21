@@ -1,4 +1,4 @@
-import type { FinanceBudgetState, MarketState } from "@/lib/types";
+import type { FinanceBudgetState, FinancePeriod, MarketState } from "@/lib/types";
 
 function boundary(year: number, month: number, day: number) {
   return new Date(Date.UTC(year, month, Math.min(day, new Date(Date.UTC(year, month + 1, 0)).getUTCDate()))).toISOString().slice(0, 10);
@@ -35,7 +35,27 @@ export function closeFinancePeriod(state: FinanceBudgetState, today: string): Fi
   const startDate = dayAfter(active.endDate);
   const id = `period-${startDate}`;
   const existing = state.periods.find(p => p.id === id);
-  const next = existing ?? { id, startDate, endDate: dayBefore(nextCutoff(startDate, state.settings.cutoffDay)),
-    incomes: [], miscExpenses: [], items: active.items.filter(i => i.fixed).map(i => ({ ...i, consumptions: i.consumptions === undefined ? undefined : [], id: `${id}-${i.id}`, status: "pending" as const })) };
-  return { ...state, activePeriodId: id, periods: existing ? state.periods : [...state.periods, next] };
+  const target = existing ?? { id, startDate, endDate: dayBefore(nextCutoff(startDate, state.settings.cutoffDay)),
+    incomes: [], miscExpenses: [], items: [] };
+  const next = carryRecurring(active, target);
+  return { ...state, activePeriodId: id, periods: existing
+    ? state.periods.map(period => period.id === id ? next : period)
+    : [...state.periods, next] };
+}
+
+export function carryRecurring(previous: FinancePeriod, target: FinancePeriod): FinancePeriod {
+  const unmatched = target.items.slice();
+  const items = target.items.slice();
+  for (const item of previous.items.filter(i => i.fixed)) {
+    const name = item.concept.trim().toLowerCase();
+    const match = unmatched.findIndex(i => i.fixed && i.concept.trim().toLowerCase() === name);
+    if (match >= 0) {
+      unmatched.splice(match, 1);
+      continue;
+    }
+    let id = `fixed-${target.startDate}-${items.length}`;
+    while (items.some(i => i.id === id)) id += "-";
+    items.push({ ...item, id, status: "pending", consumptions: item.consumptions ? [] : undefined });
+  }
+  return { ...target, items };
 }

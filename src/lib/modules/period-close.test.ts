@@ -50,3 +50,17 @@ describe("explicit period closure", () => {
     expect(validateData("market", { ...market, history: [{ id: "x", startDate: "2026-01-01", endDate: "2026-01-31", budget: 10, purchases: [{}] }] })).toBe(false);
   });
 });
+
+it("merges recurring expenses into a pre-created month without replacing edits", () => {
+  const state = emptyData().finances;
+  const old = state.periods[0];
+  old.endDate = "2026-12-19";
+  old.startDate = "2026-11-20";
+  old.id = state.activePeriodId = "period-2026-11-20";
+  const rent = { id: "r", concept: "Arriendo", amount: 500, fixed: true, status: "paid" as const };
+  old.items = [rent, { ...rent, id: "g", concept: "Gasolina", consumptions: [{ id: "c", date: old.startDate, amount: 100 }] }];
+  state.periods.push({ ...old, id: "period-2026-12-20", startDate: "2026-12-20", endDate: "2027-01-19", items: [{ ...rent, amount: 550 }] });
+  const result = closeFinancePeriod(state, "2026-12-20");
+  expect(result.periods[1].items).toMatchObject([{ amount: 550, status: "paid" }, { concept: "Gasolina", status: "pending", consumptions: [] }]);
+  expect(old.items[1].consumptions).toHaveLength(1);
+});

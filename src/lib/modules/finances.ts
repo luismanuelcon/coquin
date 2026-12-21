@@ -1,4 +1,4 @@
-import type { FinanceBudgetItem, FinanceBudgetState, FinanceIncome, FinanceItem, FinancePeriod } from "@/lib/types";
+import type { MarketState, FinanceBudgetItem, FinanceBudgetState, FinanceIncome, FinanceItem, FinancePeriod } from "@/lib/types";
 
 export const EXPENSE_CATEGORIES = [
   "Comida",
@@ -266,4 +266,12 @@ export function ensureFinancePeriods(state: FinanceBudgetState, referenceIsoDate
     },
     generatedCount,
   };
+}
+
+export function assignedMarketExpense(market: MarketState, userId: string, period: FinancePeriod) {
+  if (!userId || market.responsibleId !== userId) return null;
+  const purchases = [...(market.history ?? []).flatMap(entry => entry.purchases), ...market.purchases]
+    .filter(p => p.date >= period.startDate && p.date <= period.endDate);
+  const item = deriveMarketBudgetItem(market.budget || purchases.reduce((sum, p) => sum + p.amount, 0));
+  return item ? withBudgetConsumptions(item, purchases) : null;
 }
