@@ -6,6 +6,7 @@ import {
   calculateFinancePeriodSummary,
   createNextFinancePeriod,
   deriveMarketBudgetItem,
+  assignedMarketExpense,
   ensureFinancePeriods,
   getFinancePeriodRange,
   getFinancePeriodRangeFromStart,
@@ -250,4 +251,14 @@ describe("finances module", () => {
 
     expect(summarizeMiscByCategory(period)).toEqual({ total: 0, slices: [] });
   });
+});
+
+it("reserves market only for the responsible member and counts purchases across market cutoffs once", () => {
+  const period = financeBudgetState.periods[1];
+  const purchase = { id: "a", date: period.startDate, category: "Otro" as const, detail: "Compra", amount: 40 };
+  const market = { responsibleId: "owner", budget: 100, purchases: [{ ...purchase, id: "b", amount: 20 }],
+    history: [{ id: "prev", startDate: period.startDate, endDate: period.endDate, budget: 100, purchases: [purchase, { ...purchase, date: "2020-01-01" }] }] };
+  expect(assignedMarketExpense(market, "other", period)).toBeNull();
+  const expense = assignedMarketExpense(market, "owner", period)!;
+  expect(calculateFinancePeriodSummary({ ...period, items: [expense], miscExpenses: [] })).toMatchObject({ totalPayments: 100, paid: 60, pending: 40 });
 });

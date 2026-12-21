@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { PeriodCloseNotice } from "@/components/ui/period-close-notice";
-import { closeFinancePeriod, dayBefore, nextCutoff } from "@/lib/modules/period-close";
+import { carryRecurring, closeFinancePeriod, dayBefore, nextCutoff } from "@/lib/modules/period-close";
 import { AppChrome } from "@/components/layout/app-chrome";
 import { PageHeading } from "@/components/ui/page-heading";
 import { SwipeDeleteRow } from "@/components/ui/swipe-delete-row";
@@ -39,7 +39,7 @@ import {
   summarizeBudgetItem,
   summarizeFinanceIncomes,
   withBudgetConsumptions,
-  deriveMarketBudgetItem,
+  assignedMarketExpense,
   MARKET_BUDGET_ITEM_ID,
   EXPENSE_CATEGORIES,
   getFinancePeriodRangeFromStart,
@@ -123,9 +123,12 @@ export default function FinancesPage() {
     () => budgetState.periods.find((period) => period.id === budgetState.activePeriodId) ?? budgetState.periods[0],
     [budgetState],
   );
+  const previous = budgetState.periods.find(p => p.endDate === dayBefore(activePeriod.startDate));
+  const restored = previous ? carryRecurring(previous, activePeriod) : activePeriod;
+  const missing = restored.items.length - activePeriod.items.length;
   const marketItem = useMemo(
-    () => (market.responsibleId === userId ? deriveMarketBudgetItem(market.budget) : null),
-    [market.responsibleId, market.budget, userId],
+    () => assignedMarketExpense(market, userId, activePeriod),
+    [market, userId, activePeriod],
   );
   const summaryPeriod = useMemo(
     () => (marketItem ? { ...activePeriod, items: [marketItem, ...activePeriod.items] } : activePeriod),
@@ -292,6 +295,8 @@ export default function FinancesPage() {
   }
 
   const metrics = [
+    { label: "Saldo en cuenta", value: incomeSummary.received - summary.paid, icon: Wallet, color: "var(--secondary)" },
+    { label: "Mercado", value: marketItem ? summarizeBudgetItem(marketItem).committed : 0, icon: ShoppingCart, color: "var(--primary)" },
     { label: "Ingresos", value: summary.base, icon: Banknote, color: "var(--primary)" },
     { label: "Comprometido", value: summary.totalPayments, icon: ReceiptText, color: "var(--tertiary)" },
     { label: "Ejecutado", value: summary.paid, icon: CheckCircle2, color: "var(--secondary)" },
@@ -383,7 +388,7 @@ export default function FinancesPage() {
             })}
           </div>
 
-          <p className="relative z-10 mt-2 text-xs text-on-surface-variant">Ejecutado incluye pagos y consumos registrados. Pendiente incluye pagos por hacer y dinero reservado para próximos consumos.</p>
+          <p className="relative z-10 mt-2 text-xs text-on-surface-variant">Saldo en cuenta estimado del período: ingresos recibidos menos gastos ejecutados. {marketItem ? `Mercado incluye ${moneyFormatter.format(summarizeBudgetItem(marketItem).consumed)} en compras y ${moneyFormatter.format(summarizeBudgetItem(marketItem).remaining)} en reserva.` : "Mercado se descuenta solo a la persona encargada."} Pendiente incluye pagos por hacer y dinero reservado para próximos consumos.</p>
 
           {incomeSummary.pending > 0 ? <p className="relative z-10 mt-2 rounded-xl bg-surface-container p-3 text-xs text-on-surface-variant">El disponible es presupuestado: incluye {moneyFormatter.format(incomeSummary.pending)} pendientes por recibir. Ingresos recibidos: {moneyFormatter.format(incomeSummary.received)}.</p> : null}
           {settingsOpen ? (
@@ -539,6 +544,15 @@ export default function FinancesPage() {
             </button>
           </div>
 
+          {missing > 0 && (
+            <button type="button" className="cta-ghost min-h-11" onClick={async () => {
+              const names = restored.items.slice(activePeriod.items.length).map(item => item.concept);
+              if (!window.confirm(`¿Recuperar como pendientes estos gastos del período anterior?\n${names.join(", ")}`)) return;
+              if (await updateActivePeriod(restored)) showFeedback("Gastos recurrentes recuperados");
+            }}>
+              Recuperar recurrentes del período anterior ({missing})
+            </button>
+          )}
           {budgetFormOpen ? (
             <form id="finance-budget-form" className="card-surface flex flex-col gap-2 p-3" onSubmit={handleBudgetSubmit}>
               <input
@@ -606,7 +620,7 @@ export default function FinancesPage() {
                       <h3 className="truncate text-[14px] font-bold text-on-surface">{item.concept}</h3>
                       <p className="truncate text-[11px] font-semibold text-on-surface-variant">Recurrente · viene de Mercado</p>
                     </div>
-                    <span className="shrink-0 text-[13px] font-bold tabular-nums text-on-surface">{moneyFormatter.format(item.amount)}</span>
+                    <span className="shrink-0 text-[13px] font-bold tabular-nums text-on-surface">{moneyFormatter.format(totals.committed)}</span>
                     <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-on-surface-variant" />
                   </Link>
                 );
